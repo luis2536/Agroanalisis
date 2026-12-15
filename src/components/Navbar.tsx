@@ -11,7 +11,9 @@ import {
   AlertTriangle,
   Boxes,
   GraduationCap,
-  Github
+  Github,
+  ScanLine,
+  ClipboardCheck
 } from 'lucide-react';
 
 interface NavbarProps {
@@ -53,6 +55,17 @@ export const Navbar: React.FC<NavbarProps> = ({
       id: 'capture', 
       label: 'Captura OCR', 
       icon: <Camera className="w-4 h-4" /> 
+    },
+    {
+      id: 'camera',
+      label: 'Conteo Cámara',
+      icon: <ScanLine className="w-4 h-4" />
+    },
+    {
+      id: 'control',
+      label: 'Control Integral',
+      icon: <ClipboardCheck className="w-4 h-4" />,
+      badge: 'GPS'
     },
     { 
       id: 'importer', 

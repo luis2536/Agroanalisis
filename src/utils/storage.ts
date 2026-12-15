@@ -1,11 +1,47 @@
-import { BenefitTicket, AIConfig, CestaRecord, CestasInventoryConfig } from '../types';
+import { BenefitTicket, AIConfig, CestaRecord, CestasInventoryConfig, CompanyProfile, ProcessEvent } from '../types';
 
 const STORAGE_KEYS = {
   TICKETS: 'agroai_tickets_v1',
   AI_CONFIG: 'agroai_config_v1',
   CESTAS_RECORDS: 'agroai_cestas_records_v1',
   CESTAS_CONFIG: 'agroai_cestas_config_v1',
+  COMPANY_PROFILE: 'agroai_company_profile_v1',
+  PROCESS_EVENTS: 'agroai_process_events_v1',
 };
+
+export const INITIAL_COMPANY_PROFILE: CompanyProfile = {
+  companyName: 'Agroindustria Avícola',
+  plantName: 'Planta de Beneficio',
+  supervisor: '',
+  shift: 'Matutino',
+  slaughterCapacity: 5000,
+};
+
+export function getStoredCompanyProfile(): CompanyProfile {
+  try {
+    const raw = localStorage.getItem(STORAGE_KEYS.COMPANY_PROFILE);
+    return raw ? JSON.parse(raw) : INITIAL_COMPANY_PROFILE;
+  } catch {
+    return INITIAL_COMPANY_PROFILE;
+  }
+}
+
+export function saveStoredCompanyProfile(profile: CompanyProfile): void {
+  localStorage.setItem(STORAGE_KEYS.COMPANY_PROFILE, JSON.stringify(profile));
+}
+
+export function getStoredProcessEvents(): ProcessEvent[] {
+  try {
+    const raw = localStorage.getItem(STORAGE_KEYS.PROCESS_EVENTS);
+    return raw ? JSON.parse(raw) : [];
+  } catch {
+    return [];
+  }
+}
+
+export function saveStoredProcessEvents(events: ProcessEvent[]): void {
+  localStorage.setItem(STORAGE_KEYS.PROCESS_EVENTS, JSON.stringify(events));
+}
 
 export const INITIAL_CESTAS_CONFIG: CestasInventoryConfig = {
   titulo: 'Cestas Maxipollos',

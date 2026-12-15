@@ -74,5 +74,61 @@ export interface CestasInventoryConfig {
   alertaStockMinimo: number;
 }
 
-export type ActiveModule = 'dashboard' | 'cestas' | 'scale' | 'capture' | 'importer' | 'didactic' | 'github' | 'chat' | 'config';
+export interface CompanyProfile {
+  companyName: string;
+  plantName: string;
+  supervisor: string;
+  shift: 'Matutino' | 'Vespertino' | 'Nocturno';
+  slaughterCapacity: number;
+}
+
+export type ProcessStage =
+  | 'Recepción'
+  | 'Inspección'
+  | 'Cava'
+  | 'Sacrificio'
+  | 'Beneficio'
+  | 'Embolsado'
+  | 'Salida';
+
+export interface ProcessEvent {
+  id: string;
+  lotNumber: string;
+  date: string;
+  time: string;
+  stage: ProcessStage;
+  truckPlate: string;
+  driver: string;
+  farm: string;
+  cagesCount: number;
+  birdsCount: number;
+  mortalityCount: number;
+  temperatureC: number;
+  latitude?: number;
+  longitude?: number;
+  qualityStatus: 'Aprobado' | 'Observado' | 'Rechazado';
+  cameraCount?: number;
+  cameraConfidence?: number;
+  notes: string;
+  createdAt: number;
+}
+
+export interface CameraCountResult {
+  count: number;
+  confidence: number;
+  observations: string;
+}
+
+export type ActiveModule =
+  | 'dashboard'
+  | 'cestas'
+  | 'scale'
+  | 'capture'
+  | 'camera'
+  | 'control'
+  | 'importer'
+  | 'didactic'
+  | 'github'
+  | 'chat'
+  | 'config';
 

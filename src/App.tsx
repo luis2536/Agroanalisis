@@ -1,5 +1,5 @@
 import { useState, useEffect } from 'react';
-import { ActiveModule, AIConfig, BenefitTicket, CestaRecord, CestasInventoryConfig } from './types';
+import { ActiveModule, AIConfig, BenefitTicket, CestaRecord, CestasInventoryConfig, CompanyProfile, ProcessEvent } from './types';
 import { 
   getStoredAIConfig, 
   saveStoredAIConfig, 
@@ -8,8 +8,13 @@ import {
   getStoredCestas,
   saveStoredCestas,
   getStoredCestasConfig,
-  saveStoredCestasConfig
+  saveStoredCestasConfig,
+  getStoredCompanyProfile,
+  saveStoredCompanyProfile,
+  getStoredProcessEvents,
+  saveStoredProcessEvents
 } from './utils/storage';
+import { loadProcessEventsFromApi, saveProcessEventToApi, deleteProcessEventFromApi } from './utils/processApi';
 import { Navbar } from './components/Navbar';
 import { AIConfigModule } from './components/AIConfigModule';
 import { DashboardModule } from './components/DashboardModule';
@@ -20,6 +25,8 @@ import { ScaleFormModule } from './components/ScaleFormModule';
 import { DidacticGuideModule } from './components/DidacticGuideModule';
 import { GitHubDeploymentModule } from './components/GitHubDeploymentModule';
 import { AIChatReportModule } from './components/AIChatReportModule';
+import { CameraCountingModule } from './components/CameraCountingModule';
+import { ProcessControlModule } from './components/ProcessControlModule';
 
 export default function App() {
   const [activeModule, setActiveModule] = useState<ActiveModule>('cestas');
@@ -35,12 +42,29 @@ export default function App() {
     actualizadoPatio: 1503,
     alertaStockMinimo: 100,
   });
+  const [companyProfile, setCompanyProfile] = useState<CompanyProfile>({
+    companyName: 'Agroindustria Avícola',
+    plantName: 'Planta de Beneficio',
+    supervisor: '',
+    shift: 'Matutino',
+    slaughterCapacity: 5000,
+  });
+  const [processEvents, setProcessEvents] = useState<ProcessEvent[]>([]);
 
   useEffect(() => {
     setAiConfig(getStoredAIConfig());
     setTickets(getStoredTickets());
     setCestasRecords(getStoredCestas());
     setCestasConfig(getStoredCestasConfig());
+    setCompanyProfile(getStoredCompanyProfile());
+    const localEvents = getStoredProcessEvents();
+    setProcessEvents(localEvents);
+    void loadProcessEventsFromApi().then(remoteEvents => {
+      if (remoteEvents) {
+        setProcessEvents(remoteEvents);
+        saveStoredProcessEvents(remoteEvents);
+      }
+    });
   }, []);
 
   const handleSaveAIConfig = (newConfig: AIConfig) => {
@@ -74,6 +98,25 @@ export default function App() {
   const handleUpdateCestasConfig = (updated: CestasInventoryConfig) => {
     setCestasConfig(updated);
     saveStoredCestasConfig(updated);
+  };
+
+  const handleUpdateCompanyProfile = (updated: CompanyProfile) => {
+    setCompanyProfile(updated);
+    saveStoredCompanyProfile(updated);
+  };
+
+  const handleAddProcessEvent = (event: ProcessEvent) => {
+    const updated = [event, ...processEvents];
+    setProcessEvents(updated);
+    saveStoredProcessEvents(updated);
+    void saveProcessEventToApi(event);
+  };
+
+  const handleDeleteProcessEvent = (id: string) => {
+    const updated = processEvents.filter(event => event.id !== id);
+    setProcessEvents(updated);
+    saveStoredProcessEvents(updated);
+    void deleteProcessEventFromApi(id);
   };
 
   const currentCestasSaldo = cestasRecords.length > 0 
@@ -129,6 +172,23 @@ export default function App() {
             aiConfig={aiConfig}
             onAddTicket={handleAddTicket}
             onNavigateToScale={() => setActiveModule('scale')}
+          />
+        )}
+
+        {activeModule === 'camera' && (
+          <CameraCountingModule
+            aiConfig={aiConfig}
+            onAddProcessEvent={handleAddProcessEvent}
+          />
+        )}
+
+        {activeModule === 'control' && (
+          <ProcessControlModule
+            companyProfile={companyProfile}
+            events={processEvents}
+            onUpdateProfile={handleUpdateCompanyProfile}
+            onAddEvent={handleAddProcessEvent}
+            onDeleteEvent={handleDeleteProcessEvent}
           />
         )}
 

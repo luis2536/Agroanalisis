@@ -1,5 +1,42 @@
 import { GoogleGenAI } from '@google/genai';
-import { BenefitTicket } from '../types';
+import { BenefitTicket, CameraCountResult } from '../types';
+
+export async function countBirdsFromImage(
+  apiKey: string,
+  model: string,
+  imageBase64: string,
+  mimeType: string = 'image/jpeg'
+): Promise<CameraCountResult> {
+  if (!apiKey) {
+    throw new Error('Configure la API Key de Gemini para usar el conteo inteligente.');
+  }
+
+  const ai = new GoogleGenAI({ apiKey });
+  const prompt = `Analiza esta imagen industrial avícola. Cuenta aves visibles individualmente.
+No inventes datos si no es posible ver aves. Devuelve únicamente JSON válido:
+{"count":0,"confidence":0,"observations":"descripción breve"}.
+confidence debe ser un porcentaje entero entre 0 y 100.`;
+
+  const response = await ai.models.generateContent({
+    model: model || 'gemini-2.5-flash',
+    contents: [
+      { inlineData: { data: imageBase64, mimeType } },
+      prompt,
+    ],
+  });
+
+  const text = (response.text || '').replace(/```json|```/g, '').trim();
+  try {
+    const parsed = JSON.parse(text);
+    return {
+      count: Math.max(0, Math.round(Number(parsed.count) || 0)),
+      confidence: Math.min(100, Math.max(0, Math.round(Number(parsed.confidence) || 0))),
+      observations: String(parsed.observations || 'Conteo visual realizado.'),
+    };
+  } catch {
+    throw new Error('Gemini no devolvió un conteo estructurado. Repite la fotografía con mejor iluminación.');
+  }
+}
 
 export async function testGeminiConnection(apiKey: string, model: string = 'gemini-2.5-flash'): Promise<{ success: boolean; message: string }> {
   if (!apiKey || apiKey.trim() === '') {
