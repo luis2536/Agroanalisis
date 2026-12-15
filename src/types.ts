@@ -108,6 +108,15 @@ export interface ProcessEvent {
   temperatureC: number;
   latitude?: number;
   longitude?: number;
+  origin?: string;
+  destination?: string;
+  originLatitude?: number;
+  originLongitude?: number;
+  destinationLatitude?: number;
+  destinationLongitude?: number;
+  weightTicket?: string;
+  grossWeightKg?: number;
+  netWeightKg?: number;
   qualityStatus: 'Aprobado' | 'Observado' | 'Rechazado';
   cameraCount?: number;
   cameraConfidence?: number;

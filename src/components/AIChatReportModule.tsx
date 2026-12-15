@@ -3,6 +3,7 @@ import { AIConfig, BenefitTicket, ChatMessage } from '../types';
 import { queryAIChatWithContext } from '../utils/gemini';
 import { jsPDF } from 'jspdf';
 import * as XLSX from 'xlsx';
+import { exportFile } from '../utils/exportFile';
 import { 
   MessageSquareText, 
   Send, 
@@ -31,6 +32,8 @@ export const AIChatReportModule: React.FC<AIChatReportModuleProps> = ({ aiConfig
   ]);
   const [inputText, setInputText] = useState('');
   const [loading, setLoading] = useState(false);
+  const [exportMessage, setExportMessage] = useState('');
+  const [exporting, setExporting] = useState(false);
 
   const handleSendMessage = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -70,55 +73,130 @@ export const AIChatReportModule: React.FC<AIChatReportModuleProps> = ({ aiConfig
     setInputText(promptText);
   };
 
-  const exportToPDF = () => {
-    const doc = new jsPDF();
-    doc.setFont('helvetica', 'bold');
-    doc.setFontSize(18);
-    doc.text('AgroAI Suite Pro - Reporte Ejecutivo de Beneficio', 14, 20);
-
-    doc.setFontSize(11);
-    doc.setFont('helvetica', 'normal');
-    doc.text(`Fecha de emisión: ${new Date().toLocaleDateString()}`, 14, 28);
-    doc.text(`Total de Lotes Registrados: ${tickets.length}`, 14, 35);
-
-    let y = 45;
-    tickets.forEach((t, i) => {
-      if (y > 270) {
-        doc.addPage();
-        y = 20;
-      }
+  const exportToPDF = async () => {
+    setExporting(true);
+    setExportMessage('');
+    try {
+      const doc = new jsPDF();
+      const pageWidth = doc.internal.pageSize.getWidth();
+      const pageHeight = doc.internal.pageSize.getHeight();
+      const margin = 14;
+      let y = 44;
+      doc.setProperties({ title: 'Reporte ejecutivo de beneficio avícola', author: 'AgroAI Suite Pro' });
+      doc.setFillColor(15, 23, 42);
+      doc.rect(0, 0, pageWidth, 34, 'F');
+      doc.setTextColor(255, 255, 255);
       doc.setFont('helvetica', 'bold');
-      doc.text(`${i + 1}. Ticket: ${t.ticketNumber} - Granja: ${t.farm}`, 14, y);
+      doc.setFontSize(17);
+      doc.text('AgroAI · Reporte ejecutivo de beneficio', margin, 16);
       doc.setFont('helvetica', 'normal');
-      doc.text(`   Fecha: ${t.date} | Aves: ${t.birdsCount} | Peso Neto Planta: ${t.plantNetWeight} kg`, 14, y + 6);
-      doc.text(`   Merma: ${t.shrinkagePercentage}% | Rendimiento: ${t.operationalYield}%`, 14, y + 12);
-      y += 22;
-    });
-
-    doc.save('reporte_ejecutivo_agroai.pdf');
+      doc.setFontSize(10);
+      doc.text(`Emitido: ${new Date().toLocaleString()} · Lotes: ${tickets.length}`, margin, 25);
+      doc.setTextColor(30, 41, 59);
+      const write = (value: string, bold = false) => {
+        const lines = doc.splitTextToSize(value, pageWidth - margin * 2);
+        if (y + lines.length * 5 > pageHeight - 15) {
+          doc.addPage();
+          y = 18;
+        }
+        doc.setFont('helvetica', bold ? 'bold' : 'normal');
+        doc.setFontSize(10);
+        doc.text(lines, margin, y);
+        y += lines.length * 5 + 2;
+      };
+      const birds = tickets.reduce((sum, ticket) => sum + ticket.birdsCount, 0);
+      const mortality = tickets.reduce((sum, ticket) => sum + ticket.mortalityCount, 0);
+      const plantWeight = tickets.reduce((sum, ticket) => sum + ticket.plantNetWeight, 0);
+      const shrinkage = tickets.reduce((sum, ticket) => sum + ticket.shrinkageKg, 0);
+      write(`Resumen: ${birds.toLocaleString()} aves · ${mortality.toLocaleString()} mortalidades · ${plantWeight.toLocaleString()} kg netos planta · ${shrinkage.toLocaleString()} kg merma`, true);
+      y += 3;
+      if (!tickets.length) write('No hay tickets registrados. El informe no contiene datos de producción.');
+      tickets.forEach((ticket, index) => {
+        write(`${index + 1}. ${ticket.ticketNumber} · ${ticket.date} · ${ticket.farm}`, true);
+        write(`Camión ${ticket.plate} · Conductor: ${ticket.driver} · Jaulas: ${ticket.cagesCount} · Aves: ${ticket.birdsCount} · Mortalidad: ${ticket.mortalityCount} (${ticket.mortalityPercentage}%)`);
+        write(`Peso bruto: ${ticket.grossWeight} kg · Tara: ${ticket.tareWeight} kg · Neto granja: ${ticket.farmNetWeight} kg · Neto planta: ${ticket.plantNetWeight} kg`);
+        write(`Merma: ${ticket.shrinkageKg} kg (${ticket.shrinkagePercentage}%) · Rendimiento: ${ticket.operationalYield}% · Estado: ${ticket.status}`);
+        write(`Clasificación kg: primera ${ticket.classification.firstQualityKg}, segunda ${ticket.classification.secondQualityKg}, decomiso ${ticket.classification.tearKg}.`);
+        write(`Subproductos kg: patas ${ticket.subproducts.feetKg}, hígado ${ticket.subproducts.liverKg}, mollejas ${ticket.subproducts.gizzardsKg}, corazones ${ticket.subproducts.heartsKg}.`);
+        if (ticket.cashReconciliation) write(`Conciliación: esperado ${ticket.cashReconciliation.expectedAmount}, recibido ${ticket.cashReconciliation.actualAmount}, diferencia ${ticket.cashReconciliation.discrepancy}. ${ticket.cashReconciliation.notes}`);
+        if (ticket.notes) write(`Observaciones: ${ticket.notes}`);
+        y += 3;
+      });
+      if (messages.length) {
+        if (y + 15 > pageHeight - 15) {
+          doc.addPage();
+          y = 18;
+        }
+        write('Historial de consultas del asistente', true);
+        messages.forEach((message) => write(`${message.timestamp} · ${message.sender === 'user' ? 'Usuario' : 'Asistente'}: ${message.text}`));
+      }
+      setExportMessage(await exportFile(doc.output('blob'), `reporte_ejecutivo_agroai_${new Date().toLocaleDateString('sv-SE')}.pdf`));
+    } catch (error) {
+      setExportMessage(error instanceof Error ? `No se pudo guardar el PDF: ${error.message}` : 'No se pudo guardar el PDF.');
+    } finally {
+      setExporting(false);
+    }
   };
 
-  const exportToExcel = () => {
-    const dataToExport = tickets.map(t => ({
-      Ticket: t.ticketNumber,
-      Fecha: t.date,
-      Granja: t.farm,
-      Chofer: t.driver,
-      Placa: t.plate,
-      Jaulas: t.cagesCount,
-      Aves: t.birdsCount,
-      Mortalidad: t.mortalityCount,
-      PesoBrutoKg: t.grossWeight,
-      PesoTaraKg: t.tareWeight,
-      PesoNetoPlantaKg: t.plantNetWeight,
-      MermaPorcentaje: t.shrinkagePercentage,
-      RendimientoPorcentaje: t.operationalYield,
-    }));
+  const exportToExcel = async () => {
+    setExporting(true);
+    setExportMessage('');
+    try {
+      const dataToExport = tickets.map(t => ({
+        Ticket: t.ticketNumber,
+        Fecha: t.date,
+        Granja: t.farm,
+        Chofer: t.driver,
+        Placa: t.plate,
+        Jaulas: t.cagesCount,
+        Aves: t.birdsCount,
+        Mortalidad: t.mortalityCount,
+        PesoBrutoKg: t.grossWeight,
+        PesoTaraKg: t.tareWeight,
+        PesoNetoGranjaKg: t.farmNetWeight,
+        PesoNetoPlantaKg: t.plantNetWeight,
+        MermaKg: t.shrinkageKg,
+        MermaPorcentaje: t.shrinkagePercentage,
+        MortalidadPorcentaje: t.mortalityPercentage,
+        RendimientoPorcentaje: t.operationalYield,
+        PrimeraCalidadKg: t.classification.firstQualityKg,
+        PrimeraCalidadAves: t.classification.firstQualityBirds,
+        SegundaCalidadKg: t.classification.secondQualityKg,
+        SegundaCalidadAves: t.classification.secondQualityBirds,
+        DecomisoKg: t.classification.tearKg,
+        DecomisoAves: t.classification.tearBirds,
+        PatasKg: t.subproducts.feetKg,
+        HigadoKg: t.subproducts.liverKg,
+        MollejasKg: t.subproducts.gizzardsKg,
+        CorazonesKg: t.subproducts.heartsKg,
+        ConciliacionEsperada: t.cashReconciliation?.expectedAmount ?? '',
+        ConciliacionRecibida: t.cashReconciliation?.actualAmount ?? '',
+        DiferenciaConciliacion: t.cashReconciliation?.discrepancy ?? '',
+        NotasConciliacion: t.cashReconciliation?.notes ?? '',
+        Estado: t.status,
+        Observaciones: t.notes || '',
+      }));
 
-    const ws = XLSX.utils.json_to_sheet(dataToExport);
-    const wb = XLSX.utils.book_new();
-    XLSX.utils.book_append_sheet(wb, ws, 'ReporteBeneficio');
-    XLSX.writeFile(wb, 'reporte_agroai_suported.xlsx');
+      const dataSheet = XLSX.utils.json_to_sheet(dataToExport.length ? dataToExport : [{ Información: 'No hay tickets registrados.' }]);
+      dataSheet['!autofilter'] = { ref: dataSheet['!ref'] || 'A1:A1' };
+      dataSheet['!freeze'] = { xSplit: 0, ySplit: 1 };
+      dataSheet['!cols'] = Object.keys(dataToExport[0] || { Información: '' }).map(() => ({ wch: 20 }));
+      const chatSheet = XLSX.utils.json_to_sheet(messages.map(message => ({
+        Hora: message.timestamp,
+        Emisor: message.sender === 'user' ? 'Usuario' : 'Asistente',
+        Mensaje: message.text,
+      })));
+      const wb = XLSX.utils.book_new();
+      XLSX.utils.book_append_sheet(wb, dataSheet, 'ReporteBeneficio');
+      if (messages.length) XLSX.utils.book_append_sheet(wb, chatSheet, 'ConsultasIA');
+      const bytes = XLSX.write(wb, { type: 'array', bookType: 'xlsx' });
+      const blob = new Blob([bytes], { type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' });
+      setExportMessage(await exportFile(blob, `reporte_agroai_${new Date().toLocaleDateString('sv-SE')}.xlsx`));
+    } catch (error) {
+      setExportMessage(error instanceof Error ? `No se pudo guardar Excel: ${error.message}` : 'No se pudo guardar Excel.');
+    } finally {
+      setExporting(false);
+    }
   };
 
   return (
@@ -139,20 +217,28 @@ export const AIChatReportModule: React.FC<AIChatReportModuleProps> = ({ aiConfig
         <div className="flex items-center space-x-3 w-full md:w-auto">
           <button
             onClick={exportToPDF}
+            disabled={exporting}
             className="flex-1 md:flex-none px-4 py-2.5 bg-rose-600 hover:bg-rose-700 text-white font-semibold rounded-xl flex items-center justify-center space-x-2 text-sm shadow-md"
           >
             <FileText className="w-4 h-4" />
-            <span>Exportar PDF</span>
+            <span>{exporting ? 'Preparando…' : 'Exportar PDF'}</span>
           </button>
           <button
             onClick={exportToExcel}
+            disabled={exporting}
             className="flex-1 md:flex-none px-4 py-2.5 bg-emerald-600 hover:bg-emerald-700 text-white font-semibold rounded-xl flex items-center justify-center space-x-2 text-sm shadow-md"
           >
             <FileSpreadsheet className="w-4 h-4" />
-            <span>Exportar Excel</span>
+            <span>{exporting ? 'Preparando…' : 'Exportar Excel'}</span>
           </button>
         </div>
       </div>
+
+      {exportMessage && (
+        <div role="status" aria-live="polite" className={`rounded-xl border p-3 text-sm font-semibold ${exportMessage.startsWith('No se pudo') ? 'border-rose-200 bg-rose-50 text-rose-900' : 'border-emerald-200 bg-emerald-50 text-emerald-900'}`}>
+          {exportMessage}
+        </div>
+      )}
 
       {/* Chat Container */}
       <div className="bg-white rounded-2xl border border-slate-200 shadow-sm overflow-hidden flex flex-col h-[650px]">

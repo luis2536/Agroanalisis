@@ -29,6 +29,7 @@ import {
 } from 'lucide-react';
 import * as XLSX from 'xlsx';
 import jsPDF from 'jspdf';
+import { exportFile } from '../utils/exportFile';
 
 interface CestasMaxipollosModuleProps {
   records: CestaRecord[];
@@ -181,7 +182,8 @@ export const CestasMaxipollosModule: React.FC<CestasMaxipollosModuleProps> = ({
     }
   };
 
-  const exportToExcel = () => {
+  const exportToExcel = async () => {
+    try {
     const worksheetData = records.map(r => ({
       'Fecha': r.fecha,
       'Entrada': r.entrada,
@@ -194,59 +196,67 @@ export const CestasMaxipollosModule: React.FC<CestasMaxipollosModuleProps> = ({
     const ws = XLSX.utils.json_to_sheet(worksheetData);
     const wb = XLSX.utils.book_new();
     XLSX.utils.book_append_sheet(wb, ws, 'Cestas Maxipollos');
-    XLSX.writeFile(wb, `Control_Cestas_Maxipollos_${new Date().toISOString().split('T')[0]}.xlsx`);
-    showNotification('Archivo Excel exportado con éxito.');
+    XLSX.utils.book_append_sheet(wb, XLSX.utils.aoa_to_sheet([
+      ['Control de inventario de cestas'],
+      ['Título', config.titulo],
+      ['Fecha inicial', config.fechaInicial],
+      ['Saldo inicial', config.saldoInicial],
+      ['Saldo actual', saldoActual],
+      ['Entradas acumuladas', totalEntradas],
+      ['Salidas acumuladas', totalSalidas],
+      ['En cava', totalEnCava],
+      ['Emitido', new Date().toLocaleString()],
+    ]), 'Resumen');
+    const bytes = XLSX.write(wb, { type: 'array', bookType: 'xlsx' });
+    const blob = new Blob([bytes], { type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' });
+    showNotification(await exportFile(blob, `Control_Cestas_Maxipollos_${new Date().toLocaleDateString('sv-SE')}.xlsx`));
+    } catch (error) {
+      showNotification(error instanceof Error ? `No se pudo guardar Excel: ${error.message}` : 'No se pudo guardar Excel.', true);
+    }
   };
 
-  const exportToPDF = () => {
+  const exportToPDF = async () => {
+    try {
     const doc = new jsPDF();
-    
-    // Header
-    doc.setFontSize(16);
-    doc.setTextColor(15, 23, 42);
-    doc.text('CESTAS MAXIPOLLOS - CONTROL GENERAL DE INVENTARIO', 14, 18);
-    
-    doc.setFontSize(10);
-    doc.setTextColor(71, 85, 105);
-    doc.text(`Inv. General: Saldo anterior | Fecha Base: ${config.fechaInicial} | Saldo Inicial: ${config.saldoInicial} Disp.`, 14, 25);
-    doc.text(`Patio Acumulado: ${config.actualizadoPatio} | Saldo Actual: ${saldoActual} Cestas`, 14, 30);
-    doc.text(`Generado: ${new Date().toLocaleString()}`, 14, 35);
-    
-    // Table header
-    doc.setFillColor(16, 185, 129); // emerald
-    doc.rect(14, 40, 182, 8, 'F');
-    doc.setTextColor(255, 255, 255);
-    doc.setFontSize(9);
-    doc.text('Fecha', 16, 45);
-    doc.text('Entrada', 45, 45);
-    doc.text('Salida', 70, 45);
-    doc.text('En Cava', 95, 45);
-    doc.text('Saldo', 120, 45);
-    doc.text('Observaciones', 145, 45);
-
-    // Table rows
-    let y = 52;
-    doc.setTextColor(15, 23, 42);
-    records.forEach((r, idx) => {
-      if (y > 275) {
+    const pageHeight = doc.internal.pageSize.getHeight();
+    const pageWidth = doc.internal.pageSize.getWidth();
+    const margin = 14;
+    let y = 18;
+    const write = (value: string, bold = false) => {
+      const lines = doc.splitTextToSize(value, pageWidth - margin * 2);
+      if (y + lines.length * 5 > pageHeight - 15) {
         doc.addPage();
-        y = 20;
+        y = 18;
       }
-      if (idx % 2 === 1) {
-        doc.setFillColor(241, 245, 249);
-        doc.rect(14, y - 5, 182, 7, 'F');
-      }
-      doc.text(String(r.fecha), 16, y);
-      doc.text(String(r.entrada || '-'), 47, y);
-      doc.text(String(r.salida || '-'), 72, y);
-      doc.text(String(r.enCava || '-'), 97, y);
-      doc.text(String(r.saldo), 122, y);
-      doc.text(String(r.observaciones || '').substring(0, 30), 145, y);
-      y += 7;
+      doc.setFont('helvetica', bold ? 'bold' : 'normal');
+      doc.text(lines, margin, y);
+      y += lines.length * 5 + 2;
+    };
+    doc.setProperties({ title: 'Control de cestas Maxipollos', subject: 'Inventario y movimientos de cestas' });
+    doc.setFillColor(15, 23, 42);
+    doc.rect(0, 0, pageWidth, 32, 'F');
+    doc.setTextColor(255, 255, 255);
+    doc.setFont('helvetica', 'bold');
+    doc.setFontSize(16);
+    doc.text('CESTAS MAXIPOLLOS · CONTROL DE INVENTARIO', margin, 15);
+    doc.setFont('helvetica', 'normal');
+    doc.setFontSize(9);
+    doc.text(`Generado: ${new Date().toLocaleString()} · Base: ${config.fechaInicial}`, margin, 24);
+    doc.setTextColor(15, 23, 42);
+    y = 41;
+    write(`Saldo inicial: ${config.saldoInicial} · Saldo actual: ${saldoActual} · Entradas: ${totalEntradas} · Salidas: ${totalSalidas} · En cava: ${totalEnCava}`, true);
+    write(`Patio actualizado: ${config.actualizadoPatio} · Registros: ${records.length}`);
+    y += 2;
+    if (!records.length) write('No hay movimientos de cestas registrados.');
+    records.forEach((record, index) => {
+      write(`${index + 1}. ${record.fecha} · Entrada: ${record.entrada} · Salida: ${record.salida} · En cava: ${record.enCava} · Saldo: ${record.saldo}`, true);
+      if (record.observaciones) write(`Observaciones: ${record.observaciones}`);
+      y += 2;
     });
-
-    doc.save(`Cestas_Maxipollos_${new Date().toISOString().split('T')[0]}.pdf`);
-    showNotification('Documento PDF generado y descargado.');
+    showNotification(await exportFile(doc.output('blob'), `Cestas_Maxipollos_${new Date().toLocaleDateString('sv-SE')}.pdf`));
+    } catch (error) {
+      showNotification(error instanceof Error ? `No se pudo guardar PDF: ${error.message}` : 'No se pudo guardar PDF.', true);
+    }
   };
 
   return (
