@@ -48,7 +48,12 @@ export const AIChatReportModule: React.FC<AIChatReportModuleProps> = ({ aiConfig
     setInputText('');
     setLoading(true);
 
-    const botResponseText = await queryAIChatWithContext(aiConfig.apiKey, aiConfig.model, query, tickets);
+    let botResponseText: string;
+    try {
+      botResponseText = await queryAIChatWithContext(aiConfig.model, query, tickets, aiConfig.apiUrl);
+    } catch (error) {
+      botResponseText = error instanceof Error ? error.message : 'No fue posible consultar la IA.';
+    }
 
     const botMsg: ChatMessage = {
       id: (Date.now() + 1).toString(),
@@ -158,7 +163,7 @@ export const AIChatReportModule: React.FC<AIChatReportModuleProps> = ({ aiConfig
             <span className="font-bold text-slate-800 text-sm">Asistente Gemini AI - AgroAI Suite Pro</span>
           </div>
           <span className="text-xs text-slate-500 bg-white px-2.5 py-1 rounded-full border border-slate-200">
-            Modelo Activo ({aiConfig.model || 'gemini-2.5-flash'})
+            Modelo Activo ({aiConfig.model || 'gemini-3.5-flash-lite'})
           </span>
         </div>
 

@@ -17,6 +17,11 @@ export const INITIAL_COMPANY_PROFILE: CompanyProfile = {
   slaughterCapacity: 5000,
 };
 
+export const DEFAULT_AI_CONFIG: AIConfig = {
+  model: 'gemini-3.5-flash-lite',
+  apiUrl: (import.meta.env.VITE_AGROAI_API_URL as string | undefined) || '',
+};
+
 export function getStoredCompanyProfile(): CompanyProfile {
   try {
     const raw = localStorage.getItem(STORAGE_KEYS.COMPANY_PROFILE);
@@ -315,17 +320,24 @@ export function saveStoredTickets(tickets: BenefitTicket[]): void {
 export function getStoredAIConfig(): AIConfig {
   try {
     const raw = localStorage.getItem(STORAGE_KEYS.AI_CONFIG);
-    if (!raw) {
-      const defaultCfg = { apiKey: '', model: 'gemini-2.5-flash' };
-      localStorage.setItem(STORAGE_KEYS.AI_CONFIG, JSON.stringify(defaultCfg));
-      return defaultCfg;
-    }
-    return JSON.parse(raw);
+    if (!raw) return DEFAULT_AI_CONFIG;
+    const stored = JSON.parse(raw) as Partial<AIConfig> & { apiKey?: string };
+    const supportedModels = ['gemini-3.5-flash-lite', 'gemini-2.5-flash-lite'];
+    const safeConfig = {
+      model: stored.model && supportedModels.includes(stored.model) ? stored.model : DEFAULT_AI_CONFIG.model,
+      apiUrl: typeof stored.apiUrl === 'string' ? stored.apiUrl : DEFAULT_AI_CONFIG.apiUrl,
+    };
+    localStorage.setItem(STORAGE_KEYS.AI_CONFIG, JSON.stringify(safeConfig));
+    return safeConfig;
   } catch {
-    return { apiKey: '', model: 'gemini-2.5-flash' };
+    localStorage.removeItem(STORAGE_KEYS.AI_CONFIG);
+    return DEFAULT_AI_CONFIG;
   }
 }
 
 export function saveStoredAIConfig(config: AIConfig): void {
-  localStorage.setItem(STORAGE_KEYS.AI_CONFIG, JSON.stringify(config));
+  localStorage.setItem(STORAGE_KEYS.AI_CONFIG, JSON.stringify({
+    model: config.model,
+    apiUrl: config.apiUrl,
+  }));
 }

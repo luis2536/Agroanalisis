@@ -1,156 +1,136 @@
-import React, { useState } from 'react';
-import { AIConfig } from '../types';
+import React, { useEffect, useState } from 'react';
+import { AIConfig, AIConnectionStatus } from '../types';
 import { testGeminiConnection } from '../utils/gemini';
-import { Cpu, KeyRound, CheckCircle2, AlertCircle, Loader2, Save, ShieldCheck, Sparkles } from 'lucide-react';
+import { AgroAIRobot } from './AgroAIRobot';
+import { Cpu, CheckCircle2, AlertCircle, Loader2, Save, ShieldCheck, Sparkles, Lightbulb, Server, RefreshCw } from 'lucide-react';
 
 interface AIConfigModuleProps {
   aiConfig: AIConfig;
+  status: AIConnectionStatus;
+  onStatusChange: (status: AIConnectionStatus) => void;
   onSaveConfig: (config: AIConfig) => void;
 }
 
-export const AIConfigModule: React.FC<AIConfigModuleProps> = ({ aiConfig, onSaveConfig }) => {
-  const [apiKey, setApiKey] = useState(aiConfig.apiKey);
-  const [model, setModel] = useState(aiConfig.model || 'gemini-2.5-flash');
+export const AIConfigModule: React.FC<AIConfigModuleProps> = ({ aiConfig, status, onStatusChange, onSaveConfig }) => {
+  const [apiUrl, setApiUrl] = useState(aiConfig.apiUrl);
+  const [model, setModel] = useState(aiConfig.model || 'gemini-3.5-flash-lite');
   const [testing, setTesting] = useState(false);
   const [testResult, setTestResult] = useState<{ success: boolean; message: string } | null>(null);
   const [savedMessage, setSavedMessage] = useState(false);
 
-  const handleSave = (e: React.FormEvent) => {
-    e.preventDefault();
-    onSaveConfig({ apiKey, model });
-    setSavedMessage(true);
-    setTimeout(() => setSavedMessage(false), 3000);
-  };
+  useEffect(() => {
+    setApiUrl(aiConfig.apiUrl);
+    setModel(aiConfig.model);
+  }, [aiConfig]);
 
-  const handleTest = async () => {
-    if (!apiKey.trim()) {
-      setTestResult({ success: false, message: 'Por favor ingrese una API Key antes de probar.' });
-      return;
-    }
+  const checkConnection = async () => {
     setTesting(true);
+    onStatusChange('checking');
     setTestResult(null);
-    const res = await testGeminiConnection(apiKey, model);
-    setTestResult(res);
+    const result = await testGeminiConnection(model, apiUrl.trim());
+    setTestResult(result);
+    onStatusChange(result.success ? 'connected' : 'disconnected');
     setTesting(false);
   };
 
+  const handleSave = async (e: React.FormEvent) => {
+    e.preventDefault();
+    const updated = { model, apiUrl: apiUrl.trim().replace(/\/$/, '') };
+    onSaveConfig(updated);
+    setSavedMessage(true);
+    setTimeout(() => setSavedMessage(false), 3500);
+    await checkConnection();
+  };
+
+  const statusLabel = status === 'connected' ? 'IA activa y verificada' : status === 'checking' ? 'Verificando conexión…' : 'Sin conexión con Gemini';
+
   return (
-    <div className="max-w-4xl mx-auto space-y-6 pb-12">
-      <div className="bg-white rounded-2xl shadow-sm border border-slate-200 overflow-hidden">
-        <div className="bg-gradient-to-r from-slate-900 to-slate-800 px-6 py-6 text-white flex items-center justify-between">
-          <div className="flex items-center space-x-3">
-            <div className="p-3 bg-emerald-500/20 rounded-xl border border-emerald-500/30">
-              <Cpu className="w-7 h-7 text-emerald-400" />
-            </div>
+    <div className="mx-auto max-w-5xl space-y-6 pb-12">
+      <section className="overflow-hidden rounded-3xl border border-slate-200 bg-white shadow-sm">
+        <div className="grid items-center gap-2 bg-gradient-to-br from-slate-950 via-slate-900 to-emerald-950 px-6 py-7 text-white md:grid-cols-[1fr_auto] md:px-10">
+          <div className="flex items-center gap-4">
+            <div className="rounded-2xl border border-emerald-400/30 bg-emerald-500/15 p-3"><Cpu className="h-8 w-8 text-emerald-300" /></div>
             <div>
-              <h2 className="text-xl font-bold">Módulo 1: Configuración de Inteligencia Artificial (Gemini API)</h2>
-              <p className="text-slate-300 text-sm">Configure sus credenciales para habilitar OCR multimodal, análisis predictivo y chat inteligente</p>
+              <p className="mb-1 text-xs font-bold uppercase tracking-[.2em] text-emerald-300">Centro de conexión</p>
+              <h1 className="text-2xl font-black sm:text-3xl">Conexión de AI</h1>
+              <p className="mt-1 max-w-xl text-sm text-slate-300">Asistente agroindustrial para tus controles, informes y análisis.</p>
             </div>
           </div>
-          <Sparkles className="w-8 h-8 text-emerald-400 hidden sm:block opacity-80" />
+          <div className={`mt-4 flex w-fit items-center gap-2 rounded-full border px-4 py-2 text-sm font-bold md:mt-0 ${
+            status === 'connected' ? 'border-emerald-400/40 bg-emerald-400/15 text-emerald-200' :
+            status === 'checking' ? 'border-amber-300/40 bg-amber-300/10 text-amber-200' :
+            'border-slate-500/50 bg-slate-800 text-slate-200'
+          }`}>
+            <span className={`h-3 w-3 rounded-full ${status === 'connected' ? 'animate-pulse bg-emerald-400 shadow-[0_0_12px_4px_rgba(52,211,153,.7)]' : status === 'checking' ? 'animate-pulse bg-amber-300' : 'bg-slate-500'}`} />
+            {statusLabel}
+          </div>
         </div>
 
-        <form onSubmit={handleSave} className="p-6 sm:p-8 space-y-6">
-          <div className="space-y-4">
-            <div>
-              <label className="block text-sm font-semibold text-slate-800 mb-1 flex items-center space-x-2">
-                <KeyRound className="w-4 h-4 text-emerald-600" />
-                <span>Google Gemini API Key</span>
-              </label>
-              <div className="relative">
-                <input
-                  type="password"
-                  value={apiKey}
-                  onChange={(e) => setApiKey(e.target.value)}
-                  placeholder="AIzaSy..."
-                  className="w-full px-4 py-3 rounded-xl border border-slate-300 focus:ring-2 focus:ring-emerald-500 focus:border-emerald-500 font-mono text-sm shadow-sm"
-                />
-              </div>
-              <p className="text-xs text-slate-500 mt-1.5">
-                Su API Key se almacena de forma segura en el almacenamiento local de su dispositivo y nunca se comparte con servidores externos.
-              </p>
+        <div className="grid gap-4 border-b border-slate-100 bg-slate-50/80 px-5 py-5 sm:grid-cols-[190px_1fr] sm:items-center sm:px-8">
+          <AgroAIRobot connected={status === 'connected'} />
+          <div className="space-y-2 text-center sm:text-left">
+            <div className="inline-flex items-center gap-2 rounded-full bg-white px-3 py-1 text-xs font-extrabold uppercase tracking-wider text-emerald-800 shadow-sm">
+              <Sparkles className="h-4 w-4" /> AgroAI · Maxipollo
             </div>
+            <h2 className="text-xl font-extrabold text-slate-900">Hola, soy tu asistente de planta</h2>
+            <p className="max-w-2xl text-sm leading-6 text-slate-600">Puedo apoyar con lectura de boletas, conteo visual y consultas de lotes. La luz verde se enciende solo cuando el servidor confirma una respuesta real de Gemini.</p>
+          </div>
+        </div>
 
-            <div>
-              <label className="block text-sm font-semibold text-slate-800 mb-1">
-                Modelo de Google Gemini
-              </label>
-              <select
-                value={model}
-                onChange={(e) => setModel(e.target.value)}
-                className="w-full px-4 py-3 rounded-xl border border-slate-300 focus:ring-2 focus:ring-emerald-500 focus:border-emerald-500 bg-white text-sm shadow-sm font-medium"
-              >
-                <option value="gemini-2.5-flash">Gemini 2.5 Flash (Recomendado - Ultra rápido y multimodal)</option>
-                <option value="gemini-2.5-pro">Gemini 2.5 Pro (Máximo razonamiento y análisis complejo)</option>
-                <option value="gemini-1.5-flash">Gemini 1.5 Flash (Versión estándar anterior)</option>
+        <form onSubmit={handleSave} className="space-y-6 p-5 sm:p-8">
+          <div className="rounded-2xl border border-blue-200 bg-blue-50 p-4 text-sm leading-6 text-blue-950">
+            <div className="mb-1 flex items-center gap-2 font-extrabold"><ShieldCheck className="h-5 w-5" /> Clave protegida en el servidor</div>
+            <p>No pegues ni envíes tu clave aquí. La app móvil no la guarda: el administrador configura <code className="rounded bg-white px-1.5 py-0.5 font-bold">GEMINI_API_KEY</code> como variable privada del servidor. La clave que aparece en tu captura debes revocarla y reemplazarla.</p>
+          </div>
+
+          <div className="grid gap-5 md:grid-cols-2">
+            <label className="block text-sm font-bold text-slate-800">
+              <span className="mb-2 flex items-center gap-2"><Server className="h-4 w-4 text-emerald-700" /> Dirección del servidor de IA</span>
+              <input
+                type="url"
+                value={apiUrl}
+                onChange={event => { setApiUrl(event.target.value); onStatusChange('disconnected'); }}
+                placeholder="https://tu-servidor.example.com"
+                className="w-full rounded-xl border border-slate-300 px-4 py-3 font-medium shadow-sm focus:border-emerald-500 focus:outline-none focus:ring-2 focus:ring-emerald-200"
+              />
+              <span className="mt-1 block text-xs font-normal text-slate-500">Déjalo vacío solo si la app y la API están en el mismo dominio.</span>
+            </label>
+
+            <label className="block text-sm font-bold text-slate-800">
+              <span className="mb-2 flex items-center gap-2"><Cpu className="h-4 w-4 text-emerald-700" /> Modelo Gemini</span>
+              <select value={model} onChange={event => { setModel(event.target.value); onStatusChange('disconnected'); }} className="w-full rounded-xl border border-slate-300 bg-white px-4 py-3 shadow-sm focus:border-emerald-500 focus:outline-none focus:ring-2 focus:ring-emerald-200">
+                <option value="gemini-3.5-flash-lite">Gemini 3.5 Flash Lite · rápido y recomendado</option>
+                <option value="gemini-2.5-flash-lite">Gemini 2.5 Flash Lite · alternativa ligera</option>
               </select>
-              <p className="text-xs text-slate-500 mt-1.5">
-                Gemini 2.5 Flash es ideal para OCR en tiempo real de boletas de báscula y respuestas de chat instantáneas.
-              </p>
-            </div>
+              <span className="mt-1 block text-xs font-normal text-slate-500">La conexión se verifica con una consulta real; si el modelo no está habilitado, verás el motivo.</span>
+            </label>
           </div>
 
           {testResult && (
-            <div className={`p-4 rounded-xl flex items-start space-x-3 border ${
-              testResult.success 
-                ? 'bg-emerald-50 text-emerald-900 border-emerald-200' 
-                : 'bg-rose-50 text-rose-900 border-rose-200'
+            <div role="status" className={`flex items-start gap-3 rounded-xl border p-4 text-sm font-semibold ${
+              testResult.success ? 'border-emerald-200 bg-emerald-50 text-emerald-900' : 'border-rose-200 bg-rose-50 text-rose-900'
             }`}>
-              {testResult.success ? (
-                <CheckCircle2 className="w-5 h-5 text-emerald-600 flex-shrink-0 mt-0.5" />
-              ) : (
-                <AlertCircle className="w-5 h-5 text-rose-600 flex-shrink-0 mt-0.5" />
-              )}
-              <div className="text-sm font-medium">{testResult.message}</div>
+              {testResult.success ? <CheckCircle2 className="mt-0.5 h-5 w-5 shrink-0 text-emerald-600" /> : <AlertCircle className="mt-0.5 h-5 w-5 shrink-0 text-rose-600" />}
+              <span>{testResult.message}</span>
             </div>
           )}
 
-          <div className="flex flex-col sm:flex-row items-center justify-between pt-4 border-t border-slate-200 gap-4">
-            <button
-              type="button"
-              onClick={handleTest}
-              disabled={testing || !apiKey.trim()}
-              className="w-full sm:w-auto px-6 py-3 rounded-xl border border-slate-300 font-semibold text-slate-700 hover:bg-slate-50 disabled:opacity-50 flex items-center justify-center space-x-2 transition-all shadow-sm"
-            >
-              {testing ? (
-                <>
-                  <Loader2 className="w-4 h-4 animate-spin text-emerald-600" />
-                  <span>Probando Conexión...</span>
-                </>
-              ) : (
-                <>
-                  <ShieldCheck className="w-4 h-4 text-emerald-600" />
-                  <span>Probar Conexión con Gemini</span>
-                </>
-              )}
+          <div className="flex flex-col gap-3 border-t border-slate-200 pt-5 sm:flex-row">
+            <button type="button" onClick={checkConnection} disabled={testing} className="flex min-h-14 flex-1 items-center justify-center gap-2 rounded-xl border-2 border-slate-200 bg-white px-5 py-3 font-bold text-slate-800 shadow-sm hover:border-emerald-400 disabled:opacity-60">
+              {testing ? <Loader2 className="h-5 w-5 animate-spin text-emerald-600" /> : <RefreshCw className="h-5 w-5 text-emerald-700" />}
+              {testing ? 'Comprobando Gemini…' : 'Probar conexión real'}
             </button>
-
-            <button
-              type="submit"
-              className="w-full sm:w-auto px-8 py-3 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white font-semibold flex items-center justify-center space-x-2 transition-all shadow-lg shadow-emerald-600/20"
-            >
-              <Save className="w-4 h-4" />
-              <span>Guardar Configuración</span>
+            <button type="submit" disabled={testing} className="flex min-h-14 flex-1 items-center justify-center gap-2 rounded-xl bg-emerald-600 px-5 py-3 font-extrabold text-white shadow-lg shadow-emerald-700/20 hover:bg-emerald-700 disabled:opacity-60">
+              <Save className="h-5 w-5" /> Guardar y verificar
             </button>
           </div>
-
-          {savedMessage && (
-            <div className="p-3 bg-emerald-100 text-emerald-800 text-center rounded-xl text-sm font-semibold animate-fade-in">
-              ¡Configuración guardada correctamente en el dispositivo!
-            </div>
-          )}
+          {savedMessage && <div role="status" className="rounded-xl bg-emerald-100 p-3 text-center text-sm font-bold text-emerald-900">Preferencias guardadas en este dispositivo.</div>}
         </form>
-      </div>
+      </section>
 
-      {/* Security Info Card */}
-      <div className="bg-slate-50 border border-slate-200 rounded-2xl p-6">
-        <h3 className="font-semibold text-slate-900 mb-2 flex items-center space-x-2">
-          <ShieldCheck className="w-5 h-5 text-emerald-600" />
-          <span>Arquitectura de Privacidad Syntropy Delta Labs</span>
-        </h3>
-        <p className="text-sm text-slate-600 leading-relaxed">
-          Las claves de API se procesan estrictamente en el cliente (Browser LocalStorage) y se comunican de forma directa y cifrada con los servidores oficiales de Google GenAI SDK. Ningún dato agroindustrial o clave privada es retenido en servidores intermediarios.
-        </p>
+      <div className="flex items-start gap-3 rounded-2xl border border-amber-200 bg-amber-50 p-5 text-sm leading-6 text-amber-950">
+        <Lightbulb className="mt-0.5 h-5 w-5 shrink-0 text-amber-600" />
+        <p><strong>Configuración inicial:</strong> el servidor requiere una clave nueva en su entorno privado y debe estar disponible por HTTPS para que el teléfono pueda conectarse. La APK no puede activar Gemini por sí sola ni contiene credenciales.</p>
       </div>
     </div>
   );

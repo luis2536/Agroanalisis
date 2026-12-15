@@ -1,7 +1,7 @@
 import React, { useState } from 'react';
 import { AIConfig, BenefitTicket } from '../types';
 import { extractTicketFromImage } from '../utils/gemini';
-import { Camera, Upload, Sparkles, Loader2, CheckCircle2, ArrowRight, AlertTriangle, FileText } from 'lucide-react';
+import { Camera, Upload, Sparkles, Loader2, CheckCircle2, ArrowRight, FileText } from 'lucide-react';
 
 interface IntelligentCaptureModuleProps {
   aiConfig: AIConfig;
@@ -18,6 +18,7 @@ export const IntelligentCaptureModule: React.FC<IntelligentCaptureModuleProps> =
   const [loading, setLoading] = useState(false);
   const [extractedData, setExtractedData] = useState<Partial<BenefitTicket> | null>(null);
   const [successMsg, setSuccessMsg] = useState(false);
+  const [captureError, setCaptureError] = useState('');
 
   const handleImageChange = (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
@@ -33,18 +34,14 @@ export const IntelligentCaptureModule: React.FC<IntelligentCaptureModuleProps> =
   };
 
   const processImageWithGemini = async (base64: string, mimeType: string) => {
-    if (!aiConfig.apiKey) {
-      alert('Por favor configure primero su Google Gemini API Key en el Módulo 1.');
-      return;
-    }
-
     setLoading(true);
     try {
-      const result = await extractTicketFromImage(aiConfig.apiKey, aiConfig.model, base64, mimeType);
+      const result = await extractTicketFromImage(aiConfig.model, base64, mimeType, aiConfig.apiUrl);
       setExtractedData(result);
-    } catch (err: any) {
+    } catch (err) {
       console.error(err);
-      alert('Error al procesar la imagen con Gemini Vision OCR: ' + err.message);
+      setExtractedData(null);
+      alert('No se pudo analizar la boleta: ' + (err instanceof Error ? err.message : 'Error desconocido.'));
     } finally {
       setLoading(false);
     }
@@ -52,40 +49,55 @@ export const IntelligentCaptureModule: React.FC<IntelligentCaptureModuleProps> =
 
   const handleConfirmAndSave = () => {
     if (!extractedData) return;
+    const requiredTextFields = ['ticketNumber', 'date', 'farm', 'driver', 'plate'] as const;
+    const missingText = requiredTextFields.filter(field => !String(extractedData[field] ?? '').trim());
+    const requiredNumberFields = ['cagesCount', 'birdsCount', 'mortalityCount', 'grossWeight', 'tareWeight'] as const;
+    const missingNumbers = requiredNumberFields.filter(field => typeof extractedData[field] !== 'number' || !Number.isFinite(extractedData[field]));
+    if (missingText.length || missingNumbers.length) {
+      setCaptureError('Faltan datos clave que la imagen no permitió leer. No se guardará información inventada; vuelva a tomar la foto o capture el ticket manualmente en Báscula.');
+      return;
+    }
+    setCaptureError('');
+    const gross = Number(extractedData.grossWeight);
+    const tare = Number(extractedData.tareWeight);
+    if (tare > gross) {
+      setCaptureError('La tara no puede ser mayor que el peso bruto. Revise la boleta antes de guardar.');
+      return;
+    }
     const newTicket: BenefitTicket = {
       id: `TICK-${Date.now().toString().slice(-4)}`,
-      ticketNumber: extractedData.ticketNumber || `BNF-${Math.floor(1000 + Math.random() * 9000)}`,
-      date: extractedData.date || new Date().toISOString().split('T')[0],
-      farm: extractedData.farm || 'Granja Asociada OCR',
-      driver: extractedData.driver || 'Conductor Registrado',
-      plate: extractedData.plate || 'ABC-999-X',
-      cagesCount: extractedData.cagesCount || 150,
-      birdsCount: extractedData.birdsCount || 3500,
-      mortalityCount: extractedData.mortalityCount || 10,
-      grossWeight: extractedData.grossWeight || 9800,
-      tareWeight: extractedData.tareWeight || 2000,
-      farmNetWeight: extractedData.farmNetWeight || 7800,
-      plantNetWeight: extractedData.plantNetWeight || 7580,
-      shrinkageKg: extractedData.shrinkageKg || 220,
-      shrinkagePercentage: extractedData.shrinkagePercentage || 2.82,
-      mortalityPercentage: extractedData.mortalityPercentage || 0.28,
-      operationalYield: extractedData.operationalYield || 73.5,
+      ticketNumber: String(extractedData.ticketNumber),
+      date: String(extractedData.date),
+      farm: String(extractedData.farm),
+      driver: String(extractedData.driver),
+      plate: String(extractedData.plate),
+      cagesCount: Number(extractedData.cagesCount),
+      birdsCount: Number(extractedData.birdsCount),
+      mortalityCount: Number(extractedData.mortalityCount),
+      grossWeight: gross,
+      tareWeight: tare,
+      farmNetWeight: extractedData.farmNetWeight ?? gross - tare,
+      plantNetWeight: extractedData.plantNetWeight ?? 0,
+      shrinkageKg: extractedData.shrinkageKg ?? 0,
+      shrinkagePercentage: extractedData.shrinkagePercentage ?? 0,
+      mortalityPercentage: extractedData.mortalityPercentage ?? (Number(extractedData.mortalityCount) / Math.max(1, Number(extractedData.birdsCount))) * 100,
+      operationalYield: extractedData.operationalYield ?? 0,
       classification: extractedData.classification || {
-        firstQualityKg: 5300,
-        firstQualityBirds: 3100,
-        secondQualityKg: 400,
-        secondQualityBirds: 300,
-        tearKg: 100,
-        tearBirds: 90,
+        firstQualityKg: 0,
+        firstQualityBirds: 0,
+        secondQualityKg: 0,
+        secondQualityBirds: 0,
+        tearKg: 0,
+        tearBirds: 0,
       },
       subproducts: extractedData.subproducts || {
-        feetKg: 340,
-        liverKg: 160,
-        gizzardsKg: 130,
-        heartsKg: 50,
+        feetKg: 0,
+        liverKg: 0,
+        gizzardsKg: 0,
+        heartsKg: 0,
       },
       status: 'Revisión IA',
-      notes: extractedData.notes || 'Boleta procesada automáticamente por Gemini Multimodal OCR.',
+      notes: [extractedData.notes, 'Datos generados por OCR: revise el ticket; los campos que no aparecían en la boleta quedan en cero y requieren captura manual.'].filter(Boolean).join(' '),
     };
 
     onAddTicket(newTicket);
@@ -110,15 +122,6 @@ export const IntelligentCaptureModule: React.FC<IntelligentCaptureModuleProps> =
         </div>
 
         <div className="p-6 sm:p-8 space-y-6">
-          {!aiConfig.apiKey && (
-            <div className="p-4 bg-amber-50 border border-amber-200 rounded-xl flex items-start space-x-3 text-amber-900 text-sm">
-              <AlertTriangle className="w-5 h-5 text-amber-600 flex-shrink-0 mt-0.5" />
-              <div>
-                <strong>Atención:</strong> No ha configurado su Gemini API Key en el Módulo 1. El OCR multimodal requiere una API Key activa para analizar imágenes de boletas.
-              </div>
-            </div>
-          )}
-
           {/* Upload / Camera Action Box */}
           <div className="border-2 border-dashed border-slate-300 hover:border-emerald-500 rounded-2xl p-8 text-center transition-all bg-slate-50 relative group">
             <input
@@ -214,6 +217,12 @@ export const IntelligentCaptureModule: React.FC<IntelligentCaptureModuleProps> =
                   <ArrowRight className="w-4 h-4" />
                 </button>
               </div>
+            </div>
+          )}
+
+          {captureError && (
+            <div role="alert" className="rounded-xl border border-amber-300 bg-amber-50 p-4 text-sm font-semibold text-amber-950">
+              {captureError}
             </div>
           )}
 

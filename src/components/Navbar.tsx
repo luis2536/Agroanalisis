@@ -1,5 +1,5 @@
 import React from 'react';
-import { ActiveModule, AIConfig, BenefitTicket } from '../types';
+import { ActiveModule, AIConfig, AIConnectionStatus, BenefitTicket } from '../types';
 import { 
   Cpu, 
   LayoutDashboard, 
@@ -7,19 +7,19 @@ import {
   FileUp, 
   Scale, 
   MessageSquareText, 
-  ShieldCheck, 
-  AlertTriangle,
   Boxes,
   GraduationCap,
   Github,
   ScanLine,
-  ClipboardCheck
+  ClipboardCheck,
+  Lightbulb
 } from 'lucide-react';
 
 interface NavbarProps {
   activeModule: ActiveModule;
   setActiveModule: (module: ActiveModule) => void;
   aiConfig: AIConfig;
+  aiConnectionStatus: AIConnectionStatus;
   tickets: BenefitTicket[];
   cestasSaldo?: number;
 }
@@ -28,10 +28,11 @@ export const Navbar: React.FC<NavbarProps> = ({
   activeModule,
   setActiveModule,
   aiConfig,
+  aiConnectionStatus,
   tickets,
   cestasSaldo = 196,
 }) => {
-  const isKeyConfigured = Boolean(aiConfig.apiKey && aiConfig.apiKey.trim().length > 5);
+  const isConnected = aiConnectionStatus === 'connected';
 
   const navItems: { id: ActiveModule; label: string; icon: React.ReactNode; badge?: number | string }[] = [
     { 
@@ -91,9 +92,9 @@ export const Navbar: React.FC<NavbarProps> = ({
     },
     { 
       id: 'config', 
-      label: 'Config IA', 
-      icon: <Cpu className="w-4 h-4" />, 
-      badge: isKeyConfigured ? 'OK' : 'Falta Key' 
+      label: 'Conexión AI',
+      icon: <Cpu className="w-4 h-4" />,
+      badge: isConnected ? 'Activa' : aiConnectionStatus === 'checking' ? 'Verificando' : 'Sin conexión'
     },
   ];
 
@@ -123,23 +124,15 @@ export const Navbar: React.FC<NavbarProps> = ({
 
           {/* Status Indicator */}
           <div className="hidden md:flex items-center space-x-4">
-            <div className={`flex items-center space-x-2 px-3 py-1 rounded-full text-xs font-medium border ${
-              isKeyConfigured 
-                ? 'bg-emerald-950/50 text-emerald-300 border-emerald-800/60' 
-                : 'bg-amber-950/50 text-amber-300 border-amber-800/60'
+            <button onClick={() => setActiveModule('config')} className={`flex items-center space-x-2 rounded-full border px-3 py-1 text-xs font-medium ${
+              isConnected ? 'border-emerald-800/60 bg-emerald-950/50 text-emerald-300' :
+              aiConnectionStatus === 'checking' ? 'border-amber-800/60 bg-amber-950/50 text-amber-300' :
+              'border-slate-700 bg-slate-800 text-slate-300'
             }`}>
-              {isKeyConfigured ? (
-                <>
-                  <ShieldCheck className="w-4 h-4 text-emerald-400" />
-                  <span>Gemini IA Activa ({aiConfig.model})</span>
-                </>
-              ) : (
-                <>
-                  <AlertTriangle className="w-4 h-4 text-amber-400" />
-                  <span>Configure Gemini API Key</span>
-                </>
-              )}
-            </div>
+              <span className={`h-2.5 w-2.5 rounded-full ${isConnected ? 'animate-pulse bg-emerald-400 shadow-[0_0_8px_3px_rgba(52,211,153,.65)]' : aiConnectionStatus === 'checking' ? 'animate-pulse bg-amber-300' : 'bg-slate-500'}`} />
+              <Lightbulb className={`h-4 w-4 ${isConnected ? 'text-emerald-300' : 'text-slate-500'}`} />
+              <span>{isConnected ? `AI activa · ${aiConfig.model}` : aiConnectionStatus === 'checking' ? 'Verificando Gemini' : 'AI desconectada'}</span>
+            </button>
           </div>
         </div>
 
@@ -163,9 +156,11 @@ export const Navbar: React.FC<NavbarProps> = ({
                   <span className={`ml-1.5 px-1.5 py-0.2 text-[10px] font-bold rounded-full ${
                     isActive 
                       ? 'bg-white/20 text-white' 
-                      : item.id === 'config' && !isKeyConfigured 
-                        ? 'bg-amber-500 text-slate-950' 
-                        : 'bg-slate-800 text-slate-300 border border-slate-700'
+                      : item.id === 'config' && isConnected
+                        ? 'bg-emerald-500/20 text-emerald-200'
+                        : item.id === 'config'
+                          ? 'bg-amber-500 text-slate-950'
+                          : 'bg-slate-800 text-slate-300 border border-slate-700'
                   }`}>
                     {item.badge}
                   </span>

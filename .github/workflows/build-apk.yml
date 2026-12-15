@@ -65,6 +65,8 @@ jobs:
 
       - name: Build web app
         shell: bash
+        env:
+          VITE_AGROAI_API_URL: ${{ vars.AGROAI_API_URL }}
         run: |
           set -e
           npm run build

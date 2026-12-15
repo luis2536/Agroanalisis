@@ -1,5 +1,5 @@
 import { useState, useEffect } from 'react';
-import { ActiveModule, AIConfig, BenefitTicket, CestaRecord, CestasInventoryConfig, CompanyProfile, ProcessEvent } from './types';
+import { ActiveModule, AIConfig, AIConnectionStatus, BenefitTicket, CestaRecord, CestasInventoryConfig, CompanyProfile, ProcessEvent } from './types';
 import { 
   getStoredAIConfig, 
   saveStoredAIConfig, 
@@ -12,9 +12,11 @@ import {
   getStoredCompanyProfile,
   saveStoredCompanyProfile,
   getStoredProcessEvents,
-  saveStoredProcessEvents
+  saveStoredProcessEvents,
+  DEFAULT_AI_CONFIG
 } from './utils/storage';
 import { loadProcessEventsFromApi, saveProcessEventToApi, deleteProcessEventFromApi } from './utils/processApi';
+import { testGeminiConnection } from './utils/gemini';
 import { Navbar } from './components/Navbar';
 import { AIConfigModule } from './components/AIConfigModule';
 import { DashboardModule } from './components/DashboardModule';
@@ -30,7 +32,8 @@ import { ProcessControlModule } from './components/ProcessControlModule';
 
 export default function App() {
   const [activeModule, setActiveModule] = useState<ActiveModule>('cestas');
-  const [aiConfig, setAiConfig] = useState<AIConfig>({ apiKey: '', model: 'gemini-2.5-flash' });
+  const [aiConfig, setAiConfig] = useState<AIConfig>(DEFAULT_AI_CONFIG);
+  const [aiConnectionStatus, setAIConnectionStatus] = useState<AIConnectionStatus>('checking');
   const [tickets, setTickets] = useState<BenefitTicket[]>([]);
   const [cestasRecords, setCestasRecords] = useState<CestaRecord[]>([]);
   const [cestasConfig, setCestasConfig] = useState<CestasInventoryConfig>({
@@ -52,7 +55,11 @@ export default function App() {
   const [processEvents, setProcessEvents] = useState<ProcessEvent[]>([]);
 
   useEffect(() => {
-    setAiConfig(getStoredAIConfig());
+    const storedAIConfig = getStoredAIConfig();
+    setAiConfig(storedAIConfig);
+    void testGeminiConnection(storedAIConfig.model, storedAIConfig.apiUrl).then(result => {
+      setAIConnectionStatus(result.success ? 'connected' : 'disconnected');
+    });
     setTickets(getStoredTickets());
     setCestasRecords(getStoredCestas());
     setCestasConfig(getStoredCestasConfig());
@@ -129,6 +136,7 @@ export default function App() {
         activeModule={activeModule}
         setActiveModule={setActiveModule}
         aiConfig={aiConfig}
+        aiConnectionStatus={aiConnectionStatus}
         tickets={tickets}
         cestasSaldo={currentCestasSaldo}
       />
@@ -209,6 +217,8 @@ export default function App() {
         {activeModule === 'config' && (
           <AIConfigModule
             aiConfig={aiConfig}
+            status={aiConnectionStatus}
+            onStatusChange={setAIConnectionStatus}
             onSaveConfig={handleSaveAIConfig}
           />
         )}

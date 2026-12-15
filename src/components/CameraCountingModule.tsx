@@ -48,10 +48,6 @@ export const CameraCountingModule: React.FC<CameraCountingModuleProps> = ({ aiCo
 
   const captureAndAnalyze = async () => {
     setSaved(false);
-    if (!aiConfig.apiKey) {
-      setError('Configure primero Gemini en el módulo Config IA.');
-      return;
-    }
     const canvas = canvasRef.current;
     const video = videoRef.current;
     if (!canvas || !video || video.readyState < 2) {
@@ -67,7 +63,7 @@ export const CameraCountingModule: React.FC<CameraCountingModuleProps> = ({ aiCo
     setError('');
     try {
       const base64 = dataUrl.split(',')[1];
-      setResult(await countBirdsFromImage(aiConfig.apiKey, aiConfig.model, base64, 'image/jpeg'));
+      setResult(await countBirdsFromImage(aiConfig.model, base64, 'image/jpeg', aiConfig.apiUrl));
     } catch (caught) {
       setError(caught instanceof Error ? caught.message : 'Error al analizar la imagen.');
     } finally {
