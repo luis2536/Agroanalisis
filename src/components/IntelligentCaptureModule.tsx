@@ -36,7 +36,7 @@ export const IntelligentCaptureModule: React.FC<IntelligentCaptureModuleProps> =
   const processImageWithGemini = async (base64: string, mimeType: string) => {
     setLoading(true);
     try {
-      const result = await extractTicketFromImage(aiConfig.model, base64, mimeType, aiConfig.apiUrl);
+      const result = await extractTicketFromImage(aiConfig.apiKey, aiConfig.model, base64, mimeType);
       setExtractedData(result);
     } catch (err) {
       console.error(err);

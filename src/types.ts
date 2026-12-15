@@ -41,8 +41,8 @@ export interface BenefitTicket {
 }
 
 export interface AIConfig {
+  apiKey: string;
   model: string;
-  apiUrl: string;
 }
 
 export type AIConnectionStatus = 'checking' | 'connected' | 'disconnected';

@@ -63,7 +63,7 @@ export const CameraCountingModule: React.FC<CameraCountingModuleProps> = ({ aiCo
     setError('');
     try {
       const base64 = dataUrl.split(',')[1];
-      setResult(await countBirdsFromImage(aiConfig.model, base64, 'image/jpeg', aiConfig.apiUrl));
+      setResult(await countBirdsFromImage(aiConfig.apiKey, aiConfig.model, base64, 'image/jpeg'));
     } catch (caught) {
       setError(caught instanceof Error ? caught.message : 'Error al analizar la imagen.');
     } finally {

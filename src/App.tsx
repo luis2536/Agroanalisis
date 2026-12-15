@@ -57,7 +57,7 @@ export default function App() {
   useEffect(() => {
     const storedAIConfig = getStoredAIConfig();
     setAiConfig(storedAIConfig);
-    void testGeminiConnection(storedAIConfig.model, storedAIConfig.apiUrl).then(result => {
+    void testGeminiConnection(storedAIConfig.apiKey, storedAIConfig.model).then(result => {
       setAIConnectionStatus(result.success ? 'connected' : 'disconnected');
     });
     setTickets(getStoredTickets());

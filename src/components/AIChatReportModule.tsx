@@ -50,7 +50,7 @@ export const AIChatReportModule: React.FC<AIChatReportModuleProps> = ({ aiConfig
 
     let botResponseText: string;
     try {
-      botResponseText = await queryAIChatWithContext(aiConfig.model, query, tickets, aiConfig.apiUrl);
+      botResponseText = await queryAIChatWithContext(aiConfig.apiKey, aiConfig.model, query, tickets);
     } catch (error) {
       botResponseText = error instanceof Error ? error.message : 'No fue posible consultar la IA.';
     }

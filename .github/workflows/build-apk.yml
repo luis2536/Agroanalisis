@@ -12,12 +12,6 @@ on:
       - master
       - bookish-chainsaw
   workflow_dispatch:
-  workflow_call:
-    inputs:
-      api_url:
-        description: HTTPS URL of the deployed AgroAI API
-        required: false
-        type: string
 
 permissions:
   contents: read
@@ -71,8 +65,6 @@ jobs:
 
       - name: Build web app
         shell: bash
-        env:
-          VITE_AGROAI_API_URL: ${{ inputs.api_url || vars.AGROAI_API_URL }}
         run: |
           set -e
           npm run build

@@ -2,7 +2,7 @@ import { BenefitTicket, AIConfig, CestaRecord, CestasInventoryConfig, CompanyPro
 
 const STORAGE_KEYS = {
   TICKETS: 'agroai_tickets_v1',
-  AI_CONFIG: 'agroai_config_v1',
+  AI_CONFIG: 'agroai_config_v2',
   CESTAS_RECORDS: 'agroai_cestas_records_v1',
   CESTAS_CONFIG: 'agroai_cestas_config_v1',
   COMPANY_PROFILE: 'agroai_company_profile_v1',
@@ -18,8 +18,8 @@ export const INITIAL_COMPANY_PROFILE: CompanyProfile = {
 };
 
 export const DEFAULT_AI_CONFIG: AIConfig = {
+  apiKey: '',
   model: 'gemini-3.5-flash-lite',
-  apiUrl: (import.meta.env.VITE_AGROAI_API_URL as string | undefined) || '',
 };
 
 export function getStoredCompanyProfile(): CompanyProfile {
@@ -319,13 +319,14 @@ export function saveStoredTickets(tickets: BenefitTicket[]): void {
 
 export function getStoredAIConfig(): AIConfig {
   try {
+    localStorage.removeItem('agroai_config_v1');
     const raw = localStorage.getItem(STORAGE_KEYS.AI_CONFIG);
     if (!raw) return DEFAULT_AI_CONFIG;
     const stored = JSON.parse(raw) as Partial<AIConfig> & { apiKey?: string };
     const supportedModels = ['gemini-3.5-flash-lite', 'gemini-2.5-flash-lite'];
     const safeConfig = {
+      apiKey: typeof stored.apiKey === 'string' ? stored.apiKey : '',
       model: stored.model && supportedModels.includes(stored.model) ? stored.model : DEFAULT_AI_CONFIG.model,
-      apiUrl: typeof stored.apiUrl === 'string' ? stored.apiUrl : DEFAULT_AI_CONFIG.apiUrl,
     };
     localStorage.setItem(STORAGE_KEYS.AI_CONFIG, JSON.stringify(safeConfig));
     return safeConfig;
@@ -337,7 +338,7 @@ export function getStoredAIConfig(): AIConfig {
 
 export function saveStoredAIConfig(config: AIConfig): void {
   localStorage.setItem(STORAGE_KEYS.AI_CONFIG, JSON.stringify({
+    apiKey: config.apiKey,
     model: config.model,
-    apiUrl: config.apiUrl,
   }));
 }
