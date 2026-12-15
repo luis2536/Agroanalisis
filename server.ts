@@ -26,7 +26,14 @@ app.use(express.json({ limit: '10mb' }));
 
 app.use('/api', (request, response, next) => {
   const origin = request.get('Origin');
-  if (origin && allowedOrigins.has(origin)) {
+  const sameOrigin = origin && (() => {
+    try {
+      return new URL(origin).host === request.get('host');
+    } catch {
+      return false;
+    }
+  })();
+  if (origin && (allowedOrigins.has(origin) || sameOrigin)) {
     response.setHeader('Access-Control-Allow-Origin', origin);
     response.setHeader('Vary', 'Origin');
     response.setHeader('Access-Control-Allow-Methods', 'GET, POST, DELETE, OPTIONS');

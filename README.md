@@ -12,6 +12,18 @@ La clave Gemini se configura solo en el servidor que ejecuta la API. No escribas
 
 El servidor limita solicitudes de IA a 20 por minuto por dirección IP. En despliegues públicos se recomienda añadir autenticación de usuarios, HTTPS y límites de gasto en Google Cloud.
 
+## Despliegue automático en Cloud Run
+
+El workflow `Deploy AgroAI server to Cloud Run` despliega la API, guarda la clave nueva en Secret Manager y vuelve a compilar la APK con la URL del servicio. Para habilitarlo, un administrador debe preparar una vez el proyecto de Google Cloud, habilitar Cloud Run, Cloud Build, Artifact Registry, Secret Manager e IAM Credentials, y configurar Workload Identity Federation restringida al repositorio `luis2536/Agroanalisis`.
+
+En **Settings → Secrets and variables → Actions** del repositorio:
+
+- Añade estas variables: `GCP_PROJECT_ID`, `GCP_REGION` (por ejemplo `us-central1`), `GCP_WORKLOAD_IDENTITY_PROVIDER` (nombre completo del provider de Workload Identity) y `GCP_SERVICE_ACCOUNT` (correo de la cuenta de servicio).
+- Añade `GEMINI_API_KEY` como secreto usando una clave nueva, nunca la expuesta en la captura.
+- La cuenta de servicio necesita permisos para desplegar Cloud Run, invocar Cloud Build, administrar la versión de ese secreto y ejecutar el servicio; el servicio también requiere permiso para leer el secreto.
+
+Al completar esos requisitos, cada push a la rama configurada ejecuta despliegue y compilación automáticamente. Cloud Run puede cobrar si se exceden cuotas gratuitas; configura presupuesto y límites antes de habilitar tráfico público. La API tiene límite inicial de 20 solicitudes por minuto por IP y un máximo de dos instancias para pruebas.
+
 ## Compilar
 
 - `npm ci`

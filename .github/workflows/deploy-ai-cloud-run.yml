@@ -1,0 +1,93 @@
+name: Deploy AgroAI server to Cloud Run
+
+on:
+  push:
+    branches:
+      - main
+      - master
+      - bookish-chainsaw
+    paths:
+      - 'server.ts'
+      - 'Dockerfile'
+      - '.dockerignore'
+      - 'package.json'
+      - 'package-lock.json'
+      - '.github/workflows/deploy-ai-cloud-run.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  id-token: write
+
+concurrency:
+  group: agroai-cloud-run-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  deploy:
+    if: ${{ vars.GCP_PROJECT_ID != '' && vars.GCP_REGION != '' && vars.GCP_WORKLOAD_IDENTITY_PROVIDER != '' && vars.GCP_SERVICE_ACCOUNT != '' }}
+    runs-on: ubuntu-latest
+    outputs:
+      api_url: ${{ steps.deploy.outputs.url }}
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v5
+
+      - name: Authenticate to Google Cloud
+        uses: google-github-actions/auth@v2
+        with:
+          workload_identity_provider: ${{ vars.GCP_WORKLOAD_IDENTITY_PROVIDER }}
+          service_account: ${{ vars.GCP_SERVICE_ACCOUNT }}
+
+      - name: Set up Google Cloud SDK
+        uses: google-github-actions/setup-gcloud@v2
+        with:
+          project_id: ${{ vars.GCP_PROJECT_ID }}
+
+      - name: Update Gemini key in Secret Manager
+        env:
+          GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
+          GCP_PROJECT_ID: ${{ vars.GCP_PROJECT_ID }}
+          GCP_SERVICE_ACCOUNT: ${{ vars.GCP_SERVICE_ACCOUNT }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          if [ -z "$GEMINI_API_KEY" ]; then
+            echo "::error::Add a newly generated key as the GEMINI_API_KEY GitHub Actions secret."
+            exit 1
+          fi
+          secret_name="agroai-gemini-api-key"
+          if ! gcloud secrets describe "$secret_name" --project "$GCP_PROJECT_ID" >/dev/null 2>&1; then
+            gcloud secrets create "$secret_name" --replication-policy=automatic --project "$GCP_PROJECT_ID"
+          fi
+          printf '%s' "$GEMINI_API_KEY" | gcloud secrets versions add "$secret_name" --data-file=- --project "$GCP_PROJECT_ID"
+          gcloud secrets add-iam-policy-binding "$secret_name" \
+            --member="serviceAccount:${GCP_SERVICE_ACCOUNT}" \
+            --role="roles/secretmanager.secretAccessor" \
+            --project "$GCP_PROJECT_ID" \
+            --quiet
+
+      - name: Deploy API to Cloud Run
+        id: deploy
+        uses: google-github-actions/deploy-cloudrun@v2
+        with:
+          service: agroai-api
+          source: .
+          region: ${{ vars.GCP_REGION }}
+          project_id: ${{ vars.GCP_PROJECT_ID }}
+          flags: >-
+            --allow-unauthenticated
+            --service-account=${{ vars.GCP_SERVICE_ACCOUNT }}
+            --max=2
+            --min=0
+            --set-secrets=GEMINI_API_KEY=agroai-gemini-api-key:latest
+            --set-env-vars=GEMINI_MODEL=gemini-3.5-flash-lite,HOST=0.0.0.0
+
+  build-apk:
+    needs: deploy
+    if: ${{ needs.deploy.result == 'success' }}
+    uses: ./.github/workflows/build-apk.yml
+    with:
+      api_url: ${{ needs.deploy.outputs.api_url }}
+    permissions:
+      contents: read
